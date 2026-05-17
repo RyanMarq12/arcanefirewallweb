@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR" class="h-full bg-[#050508]">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Arcane Firewall - O jogo onde lógica de programação é sua melhor arma de defesa." />
+    <title>Arcane Firewall — Design & Automate</title>
+  </head>
+  <body class="h-full w-full overflow-hidden m-0 p-0 select-none">
+    <!-- Main container that fills the entire viewport -->
+    <div id="app" class="relative w-full h-full">
+      <!-- PixiJS canvas container -->
+      <div id="game-container" class="absolute inset-0 w-full h-full z-0"></div>
+      
+      <!-- Interactive HTML UI HUD wrapper -->
+      <div id="ui-container" class="absolute inset-0 w-full h-full z-10 pointer-events-none"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
