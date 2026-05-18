@@ -124,7 +124,7 @@ Implementar o barramento de eventos desacoplado. Todos os sistemas se comunicam 
 - `StarvationIniciada(torre_id)`
 - `FriendlyFireOcorreu(atirante_id, alvo_id)`
 - `GhostHeatOcorreu(entidade_id)`
-- `EnergyLeakOcorreu(distribuidor_id)`
+- `ManaStarvationOcorreu(torre_id)`
 
 `GDD §12.6.3`
 
@@ -155,11 +155,7 @@ Implementar o acumulador de passo fixo de simulação (`fixed_delta`) desacoplad
 
 ---
 
-## F2 — Entidades e Sistema de Recursos
-
-**Objetivo:** Definir o modelo universal de entidade e o sistema econômico triplo. Chassis existem como cascos posicionáveis no grid, mas ainda sem lógica de disparo ou inimigos.
-
-**Entregável:** jogador consegue construir Chassis no mapa, a rede de Mana flui entre Geradores e Conectores, recursos são contados corretamente.
+**Entregável:** jogador consegue construir Chassis no mapa, o Pool Global de Mana e o sistema de Consumo Automático das torres funcionam, recursos são contados corretamente.
 
 ---
 
@@ -179,11 +175,7 @@ Esta estrutura é a raiz de todos os Chassis.
 
 ---
 
-### F2.2 — Sistema de Recursos: Matéria, Ouro e Mana
-
-Implementar os três recursos primários:
-- **Matéria** e **Ouro**: contadores globais simples, sem limite superior.
-- **Mana**: gerenciada por buffers locais distribuídos em cada estrutura geradora. O valor exibido no HUD é a **soma** de todos os buffers ativos conectados à rede do jogador.
+- **Mana**: gerenciada como um Pool Global compartilhado de combustível. Toda Mana gerada ou extraída é adicionada diretamente a este Pool. As torres ativas consomem Mana do Pool para preencher seus buffers locais por meio da chave de Consumo Automático.
 
 `GDD §4.1, §4.2`
 
@@ -215,27 +207,26 @@ Implementar o Chassis Baluarte como entidade posicionável:
 
 ---
 
-### F2.5 — Chassis Conector (Distribuidor) — Casco
+### F2.5 — Sistema de Consumo Automático e Buffer Local
 
-Implementar o Chassis Conector:
-- Raio de alcance configurável.
-- Buffer de Mana local.
-- Ponteiros de `estrutura_fonte` e `estrutura_destino`.
-- Lógica de transferência de Mana por taxa configurável a cada tick.
-- Disparar `StarvationIniciada` quando o link estiver inativo ou o destino inalcançável.
+Implementar a lógica de abastecimento nas torres defensivas e geradores:
+- Chave **Consumo Automático** (Toggle ON/OFF) configurada em cada torre/unidade.
+- Se `ON`: a torre busca preencher continuamente seu buffer local de Mana a partir do Pool Global a cada tick de simulação lógica.
+- Se `OFF`: a torre suspende imediatamente o abastecimento, mantendo apenas a Mana atual no seu buffer local. Se a Mana local acabar ou a chave for desligada, a torre para de operar (ticks ofensivos/suporte são travados).
+- Disparar `ManaStarvationOcorreu` quando uma torre ativa com Consumo Automático ligado estiver com buffer local zerado e o Pool Global estiver vazio.
 
-`GDD §4.3, §6.2`
+`GDD §4.3`
 
 ---
 
 ### F2.6 — Chassis de Fluxo (Gerador) — Casco
 
 Implementar o Chassis de Fluxo:
-- Geração de Mana por tick com taxa derivada do componente Gerador instalado.
-- Buffer local com capacidade configurável.
-- Propagação automática para Distribuidores conectados dentro do raio.
+- Geração passiva de Mana por tick com taxa derivada do componente Gerador instalado.
+- Adiciona a Mana gerada **diretamente no Pool Global de Mana** do jogador a cada tick de produção.
+- Buffer local temporário apenas para controle térmico ou visual de taxa.
 
-`GDD §6.3`
+`GDD §6.2`
 
 ---
 
@@ -243,10 +234,10 @@ Implementar o Chassis de Fluxo:
 
 Implementar o Chassis de Sonda:
 - Posicionamento exclusivo sobre células `RESOURCE`.
-- Extração de Mana diretamente do Veio de Cristal com multiplicador de taxa.
-- Representa o ponto mais estratégico e vulnerável da rede de recursos.
+- Extração de Mana diretamente do Veio de Cristal adicionada **diretamente ao Pool Global de Mana**.
+- Representa a fonte primária e mais rentável de energia no grid.
 
-`GDD §6.4`
+`GDD §6.3`
 
 ---
 
@@ -661,14 +652,12 @@ Cada componente define: `dano_calculado`, `custo_mana` por disparo, `custo_calor
 
 ---
 
-### F7.2 — Componentes de Distribuição e Reparo
+### F7.2 — Componentes de Reparo Ativo
 
-Implementar componentes do Chassis Conector:
-- Taxa de transferência de Mana, raio de alcance de link, capacidade do buffer local.
-
-Implementar componente de Reparo:
-- Restaura HP de estruturas aliadas dentro do raio ao invés de causar dano.
-- Usa o mesmo mecanismo de `FiltrarAlvo` com filtro configurável (menor HP de aliado, mais próximo, etc.).
+Implementar componentes de suporte instalados no Chassis Baluarte:
+- **Reparador Rápido** e **Nano-Soldagem**: restauram HP de estruturas aliadas dentro do raio de alcance.
+- Consomem Recursos (Material e Mana local) do buffer da própria torre de suporte para cada ciclo de reparo executado.
+- Usam o mesmo mecanismo universal de `FiltrarAlvo` com filtro configurável (priorizar menor HP aliado, mais próximo, etc.).
 
 `GDD §7.3`
 
@@ -986,10 +975,10 @@ Implementar o Monitor com leitura em tempo real:
 
 ### F10.4 — Console da Torre e World-Space UI
 
-Implementar o **ConsoleLog por entidade**: registro rolável dos últimos N eventos com timestamp — `GHOST_HEAT`, `FRIENDLY_FIRE`, `ENERGY_LEAK`, `LINK_QUEBRADO`, `IDLE`, `EXECUTADO`.
+Implementar o **ConsoleLog por entidade**: registro rolável dos últimos N eventos com timestamp — `GHOST_HEAT`, `FRIENDLY_FIRE`, `STARVATION`, `IDLE`, `EXECUTADO`.
 
 Implementar **ícones de estado no espaço de mundo** (visíveis sem abrir o Editor):
-- `🔗` — Starvation (link quebrado ou fora de alcance).
+- `🔗` — Starvation (escassez de mana local no buffer).
 - `💀` — Burnout ativo.
 
 `GDD §13.2.1, §13.2.2`
@@ -1024,7 +1013,7 @@ Implementar as três regiões do HUD:
 ### F10.7 — HUD Global: Pasta de Drivers
 
 Implementar a faixa horizontal de Cartas na região inferior:
-- Exibição de nome, tipo (`Físico`, `Mágico`, `Passivo`, `Distribuição`) e estado de cada Carta.
+- Exibição de nome, tipo (`Físico`, `Mágico`, `Passivo`) e estado de cada Carta.
 - Cartas instaladas marcadas como indisponíveis (sem remoção da faixa — visibilidade mantida).
 - Interação de arraste → slot compatível no Editor.
 
@@ -1034,18 +1023,15 @@ Implementar a faixa horizontal de Cartas na região inferior:
 
 ### F10.8 — Modo Blueprint
 
-Implementar a sobreposição de visualização de rede sobre o grid:
+Implementar a sobreposição visual de status energético no grid:
 
-| Estado do link | Representação visual |
-|---------------|---------------------|
-| Ativo (dentro do alcance) | Linha sólida + cor da Mana |
-| Inativo (fora de alcance) | Linha tracejada + cinza |
-| Quebrado (destino destruído) | Linha vermelha |
-| Sem destino configurado | Ícone de alerta no Distribuidor |
+* **Aura Azul Neon:** Torres com o Consumo Automático de Mana ligado (`AUTO_CONSUME_ON`) e operando normalmente.
+* **Pulsar Vermelho (Starving):** Torres ativas que estão com o buffer local esgotado e sem Mana disponível no Pool Global.
+* **Tom Cinza Escuro (Disabled):** Torres com o Consumo Automático desligado (`AUTO_CONSUME_OFF`).
 
-**Ativação:** automática ao selecionar qualquer Chassis Conector, ou toggle manual por atalho.
+**Ativação:** automática ao entrar no modo de construção de qualquer estrutura ou por toggle manual de atalho.
 
-**Diagnóstico de Starvation:** ao selecionar uma torre com ícone `🔗`, destacar em vermelho o elo exato da cadeia que está quebrado.
+**Diagnóstico de Starvation:** permite identificar instantaneamente quais torres estão sem operar por falta de energia, destacando-as visualmente com o status `STARVING` no HUD de depuração energética.
 
 `GDD §4.4, §13.4`
 

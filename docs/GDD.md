@@ -34,9 +34,9 @@
 
 [4.2 Geração e Armazenamento de Mana	13](#4.2-geração-e-armazenamento-de-mana)
 
-[4.3 Logística de Distribuição (Rede de Links)	14](#4.3-logística-de-distribuição-\(rede-de-links\))
+[4.3 Fluxo Global de Mana e Consumo Automático	14](#4.3-fluxo-global-de-mana-e-consumo-automático)
 
-[4.4 Visualização da Rede (Blueprint Mode)	14](#4.4-visualização-da-rede-\(blueprint-mode\))
+[4.4 Modo de Depuração Energética	14](#4.4-modo-de-depuração-energética)
 
 [4.5 Espólios e Drops (Loot System)	15](#4.5-espólios-e-drops-\(loot-system\))
 
@@ -54,15 +54,13 @@
 
 [6.1 Chassis Baluarte (Ofensivo / Ativo)	18](#6.1-chassis-baluarte-\(ofensivo-/-ativo\))
 
-[6.2 Chassis Conector (Logístico / Distribuidor)	19](#6.2-chassis-conector-\(logístico-/-distribuidor\))
+[6.2 Chassis de Fluxo (Gerador de Tempo)	20](#6.2-chassis-de-fluxo-\(gerador-de-tempo\))
 
-[6.3 Chassis de Fluxo (Gerador de Tempo)	20](#6.3-chassis-de-fluxo-\(gerador-de-tempo\))
+[6.3 Chassis de Sonda (Extrator de Veio)	20](#6.3-chassis-de-sonda-\(extrator-de-veio\))
 
-[6.4 Chassis de Sonda (Extrator de Veio)	20](#6.4-chassis-de-sonda-\(extrator-de-veio\))
+[6.4 Chassis de Solo (Armadilha / Estático)	21](#6.4-chassis-de-solo-\(armadilha-/-estático\))
 
-[6.5 Chassis de Solo (Armadilha / Estático)	21](#6.5-chassis-de-solo-\(armadilha-/-estático\))
-
-[6.6 Tabela Comparativa de Chassis	22](#6.6-tabela-comparativa-de-chassis)
+[6.5 Tabela Comparativa de Chassis	22](#6.5-tabela-comparativa-de-chassis)
 
 [7\. COMPONENTES E ATRIBUTOS	22](#7.-componentes-e-atributos)
 
@@ -70,7 +68,7 @@
 
 [7.2 Componentes de Ação Ofensivos	23](#7.2-componentes-de-ação-ofensivos)
 
-[7.3 Componentes de Distribuição e Reparo	24](#7.3-componentes-de-distribuição-e-reparo)
+[7.3 Componentes de Reparo Ativo	24](#7.3-componentes-de-reparo-ativo)
 
 [7.4 Componentes Geradores	25](#7.4-componentes-geradores)
 
@@ -340,11 +338,9 @@
 
 [15.3.2 Friendly Fire	98](#15.3.2-friendly-fire)
 
-[15.3.3 Energy Leak (Distribuidor Mal Configurado)	99](#15.3.3-energy-leak-\(distribuidor-mal-configurado\))
+[15.3.3 Starvation por Pool Esgotado (Esgotamento de Mana Global)	99](#15.3.3-starvation-por-pool-esgotado-\(esgotamento-de-mana-global\))
 
-[15.3.4 Starvation (Falha de Rede de Mana)	100](#15.3.4-starvation-\(falha-de-rede-de-mana\))
-
-[15.3.5 Burnout Progressivo	101](#15.3.5-burnout-progressivo)
+[15.3.4 Burnout Progressivo	101](#15.3.4-burnout-progressivo)
 
 [15.4 Sincronização de Estado Durante a Pausa Tática	101](#15.4-sincronização-de-estado-durante-a-pausa-tática)
 
@@ -467,7 +463,7 @@ Ao despausar, o comportamento de retomada segue a regra de **hot-reload seguro**
 
 ## **3\. ARQUITETURA DE ENTIDADES UNIVERSAL** {#3.-arquitetura-de-entidades-universal}
 
-Toda entidade ativa do jogo — torre de canhão, gerador de mana, distribuidor logístico ou armadilha — opera sob o mesmo ciclo de processamento. Não há distinção de classe em nível de runtime loop. A diferença entre entidades está na configuração do seu Hardware (o que fazem) e Software (quando fazem).
+Toda entidade ativa do jogo — torre de canhão, gerador de mana ou armadilha — opera sob o mesmo ciclo de processamento. Não há distinção de classe em nível de runtime loop. A diferença entre entidades está na configuração do seu Hardware (o que fazem) e Software (quando fazem).
 
 ---
 
@@ -485,7 +481,7 @@ Toda entidade ativa do jogo — torre de canhão, gerador de mana, distribuidor 
 
 **Hardware (O Corpo — Payload)** Define a função imutável da entidade. É determinado pelo Chassis e pelos Componentes em seus slots físicos.
 
-* Determina o tipo de ação (disparar projétil, gerar recurso, distribuir mana, reparar estrutura)  
+* Determina o tipo de ação (disparar projétil, gerar recurso, reparar estrutura)  
 * Define limites físicos base (HP, capacidade de armazenamento)  
 * Possui número finito de slots para Componentes que alteram atributos  
 * Não pode ser modificado sem destruir e reconstruir a estrutura
@@ -614,7 +610,6 @@ O sistema de mira é completamente neutro. As variáveis do Software não distin
 | Erro de Configuração | Comportamento Resultante |
 | ----- | ----- |
 | `Alvo: Aliado` em Torre de Canhão | Friendly Fire — ataca estruturas do próprio jogador |
-| `Alvo: Inimigo` em Distribuidor de Mana | Energy Leak — transfere mana para os inimigos |
 | Condição `TRUE`, alvo desapareceu antes do Execute | Ghost Heat — calor pago, mana economizada, sem ação |
 | Bloco com condição impossível mantido ativo | Calor desperdiçado a cada tick sem nenhum efeito |
 
@@ -646,50 +641,45 @@ Estes três recursos nunca são intercambiáveis entre si. Matéria não constr�
 
 ---
 
-### **4.2 Geração e Armazenamento de Mana** {#4.2-geração-e-armazenamento-de-mana}
+### **4.2 Geração de Mana** {#4.2-geração-de-mana}
 
-A Mana é tratada como um fluido físico — análogo a eletricidade em um circuito. Ela não existe como valor global; precisa ser gerada localmente, estocada no buffer da estrutura e depois transportada.
+A Mana é tratada como um recurso global compartilhado. Toda a Mana produzida por geradores passivos (Chassis de Fluxo) ou extraída de veios (Chassis de Sonda) é depositada diretamente em um **Pool Global de Mana** que atua como a rede elétrica centralizada do jogador.
 
 **Dois tipos de Chassis Geradores:**
 
 **Chassis de Sonda (Extrator de Veio)** Deve ser construído obrigatoriamente sobre células `RESOURCE` (Veios de Cristal) do grid. O componente típico utilizado neste chassis é o **Extrator de Leyline**.
 
-* Alta taxa de geração por ciclo  
+* Alta taxa de geração de Mana para o Pool Global por ciclo  
 * Posição fixa — obriga o jogador a expandir a defesa para áreas potencialmente perigosas apenas para proteger a fonte energética  
 * O veio se esgota após uso contínuo e demora a se regenerar naturalmente  
 * **Risco crítico:** Se o jogador não desativar o Extrator após o esgotamento do veio, a estrutura continua executando seu ciclo de tick, pagando Calor de Verificação sem produzir nenhuma Mana — um desperdício térmico silencioso
 
-**Chassis de Fluxo (Produção Passiva)** Converte "tempo" ou "matéria" em Mana (ou vice-versa) via rituais automatizados ou maquinário, sem depender de veios. Pode ser construído sobre qualquer célula `EMPTY`. O componente típico utilizado para mana neste chassis é o **Templo de Conversão**.
+**Chassis de Fluxo (Produção Passiva)** Converte "tempo" ou "matéria" em Mana via rituais automatizados ou maquinário, sem depender de veios. Pode ser construído sobre qualquer célula `EMPTY`. O componente típico utilizado para mana neste chassis é o **Templo de Conversão**.
 
-* Geração extremamente lenta (Trickle Charge)  
+* Geração extremamente lenta (Trickle Charge) para o Pool Global  
 * Não depende de posição especial no grid — total liberdade de posicionamento  
-* Inviável como fonte primária para defesas pesadas; serve apenas como backup ou para alimentar torres de baixíssimo consumo
+* Inviável como fonte primária para defesas pesadas; serve apenas como backup ou abastecimento de baixa vazão
 
 ---
 
-### **4.3 Logística de Distribuição (Rede de Links)** {#4.3-logística-de-distribuição-(rede-de-links)}
+### **4.3 Fluxo Global de Mana e Consumo Automático** {#4.3-fluxo-global-de-mana-e-consumo-automático}
 
-Geradores não enviam Mana globalmente. Eles enchem apenas seu próprio buffer interno. Para mover essa energia até as torres que precisam dela, o jogador deve construir uma rede física de Distribuidores (através de Chassis Conector).
+Para operar, cada torre defensiva (Baluarte) e armadilha requer Mana em seu buffer local. O tráfego de Mana entre o Pool Global e a estrutura é regulado pelo sistema de **Consumo Automático**:
 
-**Princípio do Link Logístico:** Distribuidores buscam alvos dinamicamente via filtro de software. Quando uma estrutura é construída, o jogo exibe as conexões possíveis (âncoras visuais). Durante a execução, o distribuidor mais próximo de um gerador (que seja processado primeiro) puxa a mana disponível e verifica seus alvos (targets). Se o alvo for outro distribuidor, a mana é passada adiante. Se for uma torre específica, ele a abastece. Esse fluxo gera Calor de Ativação no Distribuidor pelo esforço de bombeamento.
+1. **Consumo Ativo (Toggle ON):** A estrutura puxa Mana do Pool Global continuamente sempre que seu buffer local estiver abaixo da capacidade máxima, até preenchê-lo. Se a Mana global acabar, o buffer local seca; se o buffer local e a Mana global estiverem zerados, a estrutura para de funcionar imediatamente.
+2. **Consumo Inativo (Toggle OFF):** O abastecimento é interrompido. A estrutura para de operar imediatamente, desativando todas as suas funções e conservando a Mana já armazenada no buffer.
 
-**Regra de Alcance:** A rede de transmissão só é válida se o raio de alcance do Distribuidor tocar simultaneamente a estrutura de origem da qual está puxando (um Gerador, ou um Distribuidor anterior na cadeia) e as estruturas de destino (uma Torre, ou o próximo Distribuidor). O jogador deve construir cadeias para cobrir grandes distâncias:
-
-\[Gerador\] ──alcance──▶ \[Distribuidor A\] ──alcance──▶ \[Distribuidor B\] ──alcance──▶ \[Torre\]
-
-**Falha de Rede (Starvation):** Se qualquer elo desta cadeia for destruído, as torres à frente do elo quebrado param de receber Mana. O sistema não redireciona automaticamente — o jogador precisa reparar ou replanejar o roteamento manualmente criando novos distribuidores ou modificando o software para escolher outros alvos
+Este modelo elimina a necessidade de cabos de transmissão ou distribuidores intermediários, permitindo que o jogador gerencie o fornecimento de energia desligando seletivamente o abastecimento de setores defensivos menos pressionados para conservar o Pool Global de Mana em momentos críticos.
 
 ---
 
-### **4.4 Visualização da Rede (Blueprint Mode)** {#4.4-visualização-da-rede-(blueprint-mode)}
+### **4.4 Modo de Depuração Energética** {#4.4-modo-de-depuração-energética}
 
-As conexões de distribuição são invisíveis durante o combate normal para não poluir a visão do grid com inimigos em movimento.
+Com a remoção das linhas de link físicas, o **Modo Blueprint** é redefinido como uma sobreposição visual de status energético. Quando ativo:
 
-**Modo Blueprint** é ativado ao selecionar um Distribuidor ou ao entrar no modo de construção. Neste modo:
-
-* Linhas (fios de energia) são desenhadas conectando todas as estruturas dentro do raio de alcance que possuem lógica de transferência ativa  
-* O jogador pode identificar visualmente gaps na rede ("por que aquela torre não recebe Mana? — o fio não chega até ela")  
-* Útil para depurar casos de Starvation silenciosa
+* Torres com Consumo Automático ligado brilham com uma aura azul neon constante se estiverem totalmente abastecidas.
+* Torres em estado de escassez (Mana zerada no buffer local e Pool Global vazio) piscam em vermelho neon com o status `STARVING`.
+* Torres com Consumo Automático desligado ficam em tom cinza-escuro opaco (`DISABLED`).
 
 ---
 
@@ -824,54 +814,36 @@ Corpo padrão para torres de ataque. Possui sistemas de rotação para rastrear 
 
 ---
 
-### **6.2 Chassis Conector (Logístico / Distribuidor)** {#6.2-chassis-conector-(logístico-/-distribuidor)}
+### **6.2 Chassis de Fluxo (Gerador de Tempo)** {#6.2-chassis-de-fluxo-(gerador-de-tempo)}
 
-Corpo leve focado em transmissão de energia e matéria. Baixa blindagem, alta conectividade.
+Estrutura robusta e imóvel que abriga mechanisms de produção passiva (pêndulos, rituais, osciladores).
 
-**Lógica de Execução:** Target-based. Tanto pra reparos quanto pra distribuidor de mana
-
-**Slots:**
-
-| Tipo de Slot | Quantidade | Restrição |
-| ----- | ----- | ----- |
-| Ação de Distribuição | 1 | Exclusivo — apenas componentes de distribuição |
-| Armazenamento | 1 | Buffer de passagem |
-| Suporte (livre) | 2 | Sensores (para alcançar torres distantes) ou Dissipadores |
-
-**Nota de design:** O alcance do componente de Distribuição instalado define o comprimento máximo do "fio" de conexão. Um Conector com sensor de longo alcance pode cobrir distâncias maiores na rede, mas paga mais Calor de Operação por isso.
-
----
-
-### **6.3 Chassis de Fluxo (Gerador de Tempo)** {#6.3-chassis-de-fluxo-(gerador-de-tempo)}
-
-Estrutura robusta e imóvel que abriga mecanismos de produção passiva (pêndulos, rituais, osciladores).
-
-**Lógica de Execução:** No-Target (executa a ação sobre si mesmo — gera recurso diretamente no seu buffer)
+**Lógica de Execução:** No-Target (executa a ação de geração diretamente para o Pool Global de Mana)
 
 **Slots:**
 
 | Tipo de Slot | Quantidade | Restrição |
 | ----- | ----- | ----- |
 | Ação de Geração | 1 | Exclusivo — apenas componentes geradores |
-| Armazenamento | 1 | Onde o recurso gerado é estocado |
+| Armazenamento | 1 | Buffer local temporário de produção |
 | Suporte (livre) | 1 | — |
 
 **Restrição de posicionamento:** Livre no grid (qualquer célula `EMPTY`). Não depende de Veios.
 
 ---
 
-### **6.4 Chassis de Sonda (Extrator de Veio)** {#6.4-chassis-de-sonda-(extrator-de-veio)}
+### **6.3 Chassis de Sonda (Extrator de Veio)** {#6.3-chassis-de-sonda-(extrator-de-veio)}
 
 Chassis especializado com âncora de solo. Só pode ser construído sobre células `RESOURCE`.
 
-**Lógica de Execução:** No-Target (extrai diretamente do tile subjacente para o próprio buffer)
+**Lógica de Execução:** No-Target (extrai diretamente do veio subjacente para o Pool Global de Mana)
 
 **Slots:**
 
 | Tipo de Slot | Quantidade | Restrição |
 | ----- | ----- | ----- |
 | Ação de Extração | 1 | Exclusivo — apenas componentes extratores |
-| Armazenamento | 1 | Buffer do recurso extraído |
+| Armazenamento | 1 | Buffer local temporário de extração |
 | Suporte (livre) | 1 | — |
 
 **Restrição de posicionamento:** Apenas sobre células `RESOURCE`. Tentativa de construção em célula `EMPTY` ou `BLOCKED` é inválida.
@@ -880,7 +852,7 @@ Chassis especializado com âncora de solo. Só pode ser construído sobre célul
 
 ---
 
-### **6.5 Chassis de Solo (Armadilha / Estático)** {#6.5-chassis-de-solo-(armadilha-/-estático)}
+### **6.4 Chassis de Solo (Armadilha / Estático)** {#6.4-chassis-de-solo-(armadilha-/-estático)}
 
 Plataforma rente ao chão. Não possui sistema de rotação e não busca alvos à distância — processa apenas o que passa fisicamente sobre ele.
 
@@ -900,12 +872,11 @@ Plataforma rente ao chão. Não possui sistema de rotação e não busca alvos �
 
 ---
 
-### **6.6 Tabela Comparativa de Chassis** {#6.6-tabela-comparativa-de-chassis}
+### **6.5 Tabela Comparativa de Chassis** {#6.5-tabela-comparativa-de-chassis}
 
 | Chassis | Foco | HP Base | Slots Suporte | Restrição de Posição |
 | ----- | ----- | ----- | ----- | ----- |
 | Baluarte | Combate | Alto | 2 | Livre no grid |
-| Conector | Distribuição | Baixo | 2 | Livre no grid |
 | Fluxo | Geração lenta | Médio | 1 | Livre no grid |
 | Sonda | Extração rápida | Médio | 1 | Apenas sobre Veios |
 | Solo | Emboscada | Indestrutível\* | 1 | No caminho dos inimigos |
@@ -956,23 +927,17 @@ Realizam a função principal de dano. Instalados exclusivamente no slot de Aç�
 
 ---
 
-### **7.3 Componentes de Distribuição e Reparo** {#7.3-componentes-de-distribuição-e-reparo}
+### **7.3 Componentes de Reparo Ativo** {#7.3-componentes-de-reparo-ativo}
 
-Instalados no slot de Ação de Distribuição do Chassis Conector. Gerenciam o fluxo de recursos entre estruturas.
+Instalados no slot de Ação de um Chassis Baluarte para atuar como suporte estrutural no campo.
 
 **Atributos específicos:**
 
-* **Usa Target:** Sim (busca aliados ou estruturas dentro do raio)  
-* **Fonte:** Busca fontes de mana dentro do raio para puxar  
-* **Tipo de Recurso:** Material | Mana | Ambos  
-* **Taxa de Transferência:** Quantidade de recurso movida por ativação (define a vazão da rede)  
-* **Visualização:** Gera linha visível no Modo Blueprint
+* **Usa Target:** Sim (busca estruturas aliadas necessitando de reparo dentro do raio de alcance)
+* **Fonte de Custo:** Consome Recursos (Material e Mana) diretamente dos buffers locais da torre para efetuar reparos.
 
-| Nome | Recurso | Qtd/Vez | Mana | Mat. | Calor Burst |
+| Nome | Recurso Consumido | Eficácia/Vez | Mana Local | Mat. Local | Calor Burst |
 | ----- | ----- | ----- | ----- | ----- | ----- |
-| Bomba de Mana | Mana | 20 | 0 | 0 | 4 |
-| Calha de Materiais | Material | 20 | 0 | 0 | 2 |
-| Distribuidor Híbrido | Mana \+ Mat. | 10 de cada | 0 | 0 | 5 |
 | Reparador Rápido | HP (Estrutura) | 25 HP | 2 | 2 | 6 |
 | Nano-Soldagem | HP (Estrutura) | 60 HP | 5 | 5 | 12 |
 
@@ -2890,19 +2855,19 @@ Faixa horizontal exibindo todas as Cartas de Componente disponíveis para instal
 
 │  PASTA DE DRIVERS                                            │
 
-│  ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐   │
+│  ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐                │
 
-│  │ Besta│ │ Olho │ │Banco │ │Exaus-│ │Bomba │ │ Orbe │   │
+│  │ Besta│ │ Olho │ │Banco │ │Exaus-│ │ Orbe │                │
 
-│  │ Rept │ │Crist │ │ Mana │ │  tor │ │ Mana │ │Plasma│   │
+│  │ Rept │ │Crist │ │ Mana │ │  tor │ │Plasma│                │
 
-│  │\[Físi\]│ │\[Pass\]│ │\[Pass\]│ │\[Pass\]│ │\[Dist\]│ │\[Mág\] │   │
+│  │\[Físi\]│ │\[Pass\]│ │\[Pass\]│ │\[Pass\]│ │\[Mág\] │                │
 
-│  └──────┘ └──────┘ └──────┘ └──────┘ └──────┘ └──────┘   │
+│  └──────┘ └──────┘ └──────┘ └──────┘ └──────┘                │
 
 └──────────────────────────────────────────────────────────────┘
 
-**Etiquetas de tipo:** `[Físi]` \= Ação Ofensiva Física, `[Pass]` \= Suporte Passivo, `[Dist]` \= Distribuição, `[Mág]` \= Ação Mágica.
+**Etiquetas de tipo:** `[Físi]` \= Ação Ofensiva Física, `[Pass]` \= Suporte Passivo, `[Mág]` \= Ação Mágica.
 
 **Instalação:** O jogador arrasta uma Carta para o slot compatível na janela de inspeção de uma torre. O sistema valida a compatibilidade de slot antes de aceitar. A carta desaparece da Pasta ao ser instalada.
 
@@ -2916,79 +2881,20 @@ Faixa horizontal exibindo todas as Cartas de Componente disponíveis para instal
 
 O Modo Blueprint é ativado automaticamente ao:
 
-* Selecionar qualquer Chassis Conector (Distribuidor) no grid  
-* Entrar no modo de construção de qualquer estrutura logística  
+* Entrar no modo de construção de qualquer estrutura
 * Pressionar a tecla de atalho dedicada (toggle manual)
 
 ### **13.4.2 O que é Exibido** {#13.4.2-o-que-é-exibido}
 
-Sobre o grid normal, o Modo Blueprint renderiza uma camada de sobreposição:
+Com a remoção de linhas físicas de conexão, o Modo Blueprint é redefinido como uma sobreposição visual de status energético no grid:
 
-\[Gerador A\] ─── link ativo ───▶ \[Distribuidor 1\] ─── link ativo ───▶ \[Torre X\]
-
-                                        │
-
-                                        └── link ativo ───▶ \[Torre Y\]
-
-                                        
-
-\[Gerador B\] ─ ─ ─ link inativo ─ ─ ─▶ \[Distribuidor 2\]   ← sem alvo configurado
-
-**Representação visual dos links:**
-
-* **Linha sólida \+ cor da Mana** — link ativo com fluxo confirmado (ambas as estruturas dentro do raio de alcance)  
-* **Linha tracejada \+ cinza** — link configurado mas fora do alcance (gap na rede)  
-* **Linha vermelha** — link configurado mas estrutura de destino destruída
+* **Aura Azul Neon:** Torres com o Consumo Automático de Mana ligado (`AUTO_CONSUME_ON`) e operando normalmente.
+* **Pulsar Vermelho (Starving):** Torres ativas que estão com o buffer local esgotado e sem Mana disponível no Pool Global.
+* **Tom Cinza Escuro (Disabled):** Torres com o Consumo Automático desligado (`AUTO_CONSUME_OFF`).
 
 ### **13.4.3 Diagnóstico de Starvation** {#13.4.3-diagnóstico-de-starvation}
 
-O Modo Blueprint é a ferramenta primária para diagnosticar falhas de rede. Ao selecionar uma torre que exibe o ícone 🔗 (Starvation), o Blueprint destaca em vermelho o ponto exato da cadeia onde o link está quebrado — eliminando a necessidade de inspeção manual estrutura por estrutura.
-
-### **13.4.4 Implementação** {#13.4.4-implementação}
-
-ModoBlueprintRenderer {
-
-    function RenderizarLinks():
-
-        para cada distribuidor em estruturas\_ativas(tipo=CONECTOR):
-
-            config \= distribuidor.software.obter\_config\_distribuicao()
-
-            se config \== null: continuar
-
-            // Link da fonte (Gerador → Distribuidor)
-
-            fonte \= config.estrutura\_fonte
-
-            se fonte \!= null:
-
-                dentro\_do\_alcance \= distancia(distribuidor.posicao, fonte.posicao)
-
-                                    \<= distribuidor.raio\_alcance
-
-                cor \= COR\_ATIVO se dentro\_do\_alcance senao COR\_INATIVO
-
-                DesenharLinha(fonte.posicao, distribuidor.posicao, cor)
-
-            // Link do destino (Distribuidor → Torre)
-
-            destino \= config.estrutura\_destino
-
-            se destino \!= null:
-
-                dentro\_do\_alcance \= distancia(distribuidor.posicao, destino.posicao)
-
-                                    \<= distribuidor.raio\_alcance
-
-                cor \= COR\_ATIVO se dentro\_do\_alcance senao COR\_INATIVO
-
-                DesenharLinha(distribuidor.posicao, destino.posicao, cor)
-
-            senao:
-
-                DesenharIconeAlerta(distribuidor.posicao)  // sem destino configurado
-
-}
+O Modo Blueprint permite identificar instantaneamente quais torres estão sem funcionar por falta de energia, destacando-as visualmente com o status `STARVING` no HUD de depuração energética, permitindo que o jogador decida quais setores desligar temporariamente para poupar o Pool Global.
 
 ---
 
@@ -3779,63 +3685,26 @@ function ExecutarAcaoHardware(entidade\_atirando, alvo):
 
 **Prevenção:** O sistema não oferece proteção automática. O jogador deve garantir que filtros de Target não incluam estruturas aliadas — ou usar condições específicas (`Tipo == INIMIGO`) para restringir o escopo.
 
-### **15.3.3 Energy Leak (Distribuidor Mal Configurado)** {#15.3.3-energy-leak-(distribuidor-mal-configurado)}
+### **15.3.3 Starvation por Pool Esgotado (Esgotamento de Mana Global)** {#15.3.3-starvation-por-pool-esgotado-(esgotamento-de-mana-global)}
 
-**Cenário:** Um Distribuidor de Mana tem como alvo configurado uma unidade inimiga (agnosticismo de alvo — ver Seção 3.3).
+**Cenário:** Uma torre ativa com Consumo Automático ativo tenta reabastecer seu buffer local, mas o Pool Global de Mana está zerado.
 
-function ExecutarDistribuicao(distribuidor, alvo):
+```typescript
+function ProcessarAbastecimento(torre):
+    se torre.autoConsumirMana == true e torre.bufferManaAtual < torre.bufferManaMax:
+        deficit = torre.bufferManaMax - torre.bufferManaAtual
+        pulled = GameStateManager.gastarManaGlobal(deficit)
+        torre.bufferManaAtual += pulled
 
-    se alvo.tipo \== INIMIGO:
+    se torre.bufferManaAtual <= 0:
+        torre.starvation = true
+        EventBus.disparar(ManaStarvationOcorreu, {torre_id: torre.id})
+        // A torre entra em estado inativo, interrompendo a contagem do timer de ação
+```
 
-        distribuidor.console\_log.registrar(ENERGY\_LEAK, {alvo\_id: alvo.id})
+**Prevenção:** O jogador deve desativar seletivamente o Consumo Automático de torres secundárias no painel de controle (Editor de Entidade) para poupar o Pool Global de Mana em momentos críticos, ou construir geradores e extratores adicionais.
 
-        EventBus.disparar(EnergyLeakOcorreu, {distribuidor\_id: distribuidor.id})
-
-    // Transfere Mana normalmente para o alvo — seja ele quem for
-
-    volume \= min(distribuidor.taxa\_transferencia, distribuidor.buffer\_mana\_atual)
-
-    distribuidor.buffer\_mana\_atual \-= volume
-
-    alvo.buffer\_mana\_atual \+= volume   // inimigo recebe Mana (sem efeito mecânico atual)
-
-    // Calor de ativação cobrado normalmente
-
-**Nota de design:** Mana transferida a inimigos não produz efeito mecânico na versão base (inimigos não têm sistema de mana). O dano é econômico: o jogador perde Mana sem benefício defensivo.
-
-### **15.3.4 Starvation (Falha de Rede de Mana)** {#15.3.4-starvation-(falha-de-rede-de-mana)}
-
-**Cenário:** Um elo da cadeia de Distribuidores é destruído, cortando o fluxo de Mana para torres à frente.
-
-function OnEstruturaDestruida(estrutura\_id):
-
-    // Notifica todas as torres que dependem desta estrutura
-
-    para cada distribuidor em distribuidores\_dependentes(estrutura\_id):
-
-        distribuidor.link\_ativo \= false
-
-        distribuidor.console\_log.registrar(LINK\_QUEBRADO)
-
-    // Marca torres à frente do elo quebrado
-
-    torres\_afetadas \= PropagnarStarvation(estrutura\_id)
-
-    para cada torre em torres\_afetadas:
-
-        torre.starvation \= true
-
-        EventBus.disparar(StarvationIniciada, {torre\_id: torre.id})
-
-        // Ícone 🔗 ativado na torre (ver Seção 13.2.2)
-
-    // Reagenda recalculo de Flow Fields (se a estrutura era um bloqueio)
-
-    GerenciadorFlowFields.OnGridAlterado(estrutura\_id.coordenada)
-
-**Recuperação:** O sistema não redireciona automaticamente. O jogador deve reconstruir o elo quebrado ou re-rotear a rede via Modo Blueprint.
-
-### **15.3.5 Burnout Progressivo** {#15.3.5-burnout-progressivo}
+### **15.3.4 Burnout Progressivo** {#15.3.4-burnout-progressivo}
 
 // Executado no loop principal, fora do sistema de ticks
 

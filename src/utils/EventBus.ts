@@ -1,11 +1,15 @@
+import type { EstadoJogo } from '../logic/GameStateManager';
+
 export type EventMap = {
   GridAlterado: { x: number; y: number };
   EntidadeMorreu: { entityId: string };
-  StarvationIniciada: { towerId: string };
+  ManaStarvationOcorreu: { entityId: string };
   FriendlyFireOcorreu: { shooterId: string; targetId: string };
   GhostHeatOcorreu: { entityId: string };
-  EnergyLeakOcorreu: { distributorId: string };
   SelectTower: { towerId: string | null };
+  GameStateAlterado: { anterior: EstadoJogo; atual: EstadoJogo };
+  NucleoDanoRecebido: { vidaAtual: number; dano: number };
+  RecursosAlterados: { materia: number; ouro: number; mana: number };
 };
 
 type Listener<T> = (data: T) => void;
